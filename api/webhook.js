@@ -1,4 +1,5 @@
-const sessions = {};
+const memorySessions = {};
+const SESSION_TTL_MS = 30 * 60 * 1000; // 30 മിനിറ്റ് വരെ വിവരങ്ങൾ സൂക്ഷിക്കും
 
 const QUESTIONS = [
   "1️⃣ നിങ്ങളുടെ *പൂർണ്ണമായ പേര്* (Full Name) ടൈപ്പ് ചെയ്യുക:",
@@ -37,9 +38,151 @@ const MAIN_MENU = `*നമസ്കാരം* 🙏
 *3* - സംഭാവനകൾ നൽകാൻ (Donation)
 *4* - ട്രസ്റ്റുമായി ബന്ധപ്പെടാൻ (Contact Us)`;
 
+function getScriptUrl() {
+  return (process.env.GOOGLE_SCRIPT_URL || "").trim();
+}
+
+// '(2 messages)' പോലുള്ള വാട്സ്ആപ്പ് നോട്ടിഫിക്കേഷൻ മാറ്റങ്ങൾ ഒഴിവാക്കി പേര് കൃത്യമാക്കുന്നു
+function normalizeSender(raw) {
+  return String(raw || "")
+    .replace(/\s*\(\d+\s*(new\s+)?messages?\)\s*$/i, "")
+    .replace(/\s*\(\d+\s*പുതിയ\s*സന്ദേശങ്ങൾ\)\s*$/, "")
+    .trim();
+}
+
+// Enter അടിച്ച് പല വരികളായി അയക്കുന്ന ബയോഡാറ്റയും ചിഹ്നങ്ങളും എറർ ഇല്ലാതെ വായിക്കുന്നു
+function parseIncomingBody(rawBody) {
+  if (!rawBody) return {};
+  if (typeof rawBody === "object") return rawBody;
+
+  const str = rawBody.toString().trim();
+  try {
+    return JSON.parse(str);
+  } catch (e) {
+    try {
+      const sanitized = str
+        .replace(/\r\n/g, "\\n")
+        .replace(/\n/g, "\\n")
+        .replace(/\r/g, "\\n")
+        .replace(/\t/g, "\\t");
+      return JSON.parse(sanitized);
+    } catch (e2) {
+      const senderKeyMatch = str.match(/"(?:sender|from|phone)"\s*:\s*"/);
+      const msgKeyMatch = str.match(/"(?:message|text|msg)"\s*:\s*"/);
+      if (senderKeyMatch && msgKeyMatch) {
+        const sStart = senderKeyMatch.index + senderKeyMatch[0].length;
+        const mStart = msgKeyMatch.index + msgKeyMatch[0].length;
+        if (sStart < mStart) {
+          const sPart = str.slice(sStart, msgKeyMatch.index);
+          const sEnd = sPart.lastIndexOf('"');
+          const senderVal = sEnd !== -1 ? sPart.slice(0, sEnd) : "";
+          const mPart = str.slice(mStart);
+          const mEnd = mPart.lastIndexOf('"');
+          const msgVal = mEnd !== -1 ? mPart.slice(0, mEnd) : mPart;
+          return { sender: senderVal, message: msgVal };
+        } else {
+          const mPart = str.slice(mStart, senderKeyMatch.index);
+          const mEnd = mPart.lastIndexOf('"');
+          const msgVal = mEnd !== -1 ? mPart.slice(0, mEnd) : "";
+          const sPart = str.slice(sStart);
+          const sEnd = sPart.lastIndexOf('"');
+          const senderVal = sEnd !== -1 ? sPart.slice(0, sEnd) : sPart;
+          return { sender: senderVal, message: msgVal };
+        }
+      }
+      return {};
+    }
+  }
+}
+
+async function getSession(sender) {
+  const now = Date.now();
+  const cached = memorySessions[sender];
+  if (cached && cached.updatedAt && now - cached.updatedAt < SESSION_TTL_MS) {
+    return cached;
+  }
+
+  const scriptUrl = getScriptUrl();
+  if (scriptUrl) {
+    try {
+      const resp = await fetch(scriptUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        redirect: "follow",
+        body: JSON.stringify({ action: "getSession", sender })
+      });
+      const text = await resp.text();
+      if (text && text !== "null" && text.startsWith("{")) {
+        const parsed = JSON.parse(text);
+        if (parsed && parsed.step !== undefined && (!parsed.updatedAt || now - parsed.updatedAt < SESSION_TTL_MS)) {
+          memorySessions[sender] = parsed;
+          return parsed;
+        }
+      }
+    } catch (err) {
+      console.error("Get Session Error:", err);
+    }
+  }
+  return null;
+}
+
+async function saveSession(sender, sessionObj) {
+  sessionObj.updatedAt = Date.now();
+  memorySessions[sender] = sessionObj;
+
+  const scriptUrl = getScriptUrl();
+  if (scriptUrl) {
+    try {
+      await fetch(scriptUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        redirect: "follow",
+        body: JSON.stringify({
+          action: "saveSession",
+          sender,
+          session: sessionObj
+        })
+      });
+    } catch (err) {
+      console.error("Save Session Error:", err);
+    }
+  }
+}
+
+async function clearSession(sender) {
+  delete memorySessions[sender];
+  const scriptUrl = getScriptUrl();
+  if (scriptUrl) {
+    try {
+      await fetch(scriptUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        redirect: "follow",
+        body: JSON.stringify({ action: "clearSession", sender })
+      });
+    } catch (err) {
+      console.error("Clear Session Error:", err);
+    }
+  }
+}
+
 export default async function handler(req, res) {
+  // ബ്രൗസറിൽ ഈ ലിങ്ക് തുറന്നാൽ Google Sheet കണക്ഷൻ ശരിയാണോ എന്ന് ഉടൻ കാണാം
   if (req.method === "GET") {
-    return res.status(200).send("Disha Women's Foundation Bot is Active!");
+    const scriptUrl = getScriptUrl();
+    if (!scriptUrl) {
+      return res.status(200).send("Bot Active | ❌ Google Sheet Error: GOOGLE_SCRIPT_URL is missing in Vercel!");
+    }
+    if (!scriptUrl.endsWith("/exec")) {
+      return res.status(200).send("Bot Active | ❌ Google Sheet Error: URL must end with /exec");
+    }
+    try {
+      const check = await fetch(scriptUrl, { method: "GET", redirect: "follow" });
+      const statusText = await check.text();
+      return res.status(200).send(`Bot Active | ✅ Google Sheet Connected (${statusText.slice(0, 40)})`);
+    } catch (e) {
+      return res.status(200).send(`Bot Active | ❌ Google Sheet Connection Failed: ${e.message}`);
+    }
   }
 
   if (req.method !== "POST") {
@@ -47,52 +190,72 @@ export default async function handler(req, res) {
   }
 
   try {
-    const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
-    const sender = (body.sender || body.from || body.phone || "user").toString().trim();
+    const body = parseIncomingBody(req.body);
+    const sender = normalizeSender(body.sender || body.from || body.phone || "");
     const message = (body.message || body.text || body.msg || "").toString().trim();
 
-    if (!message) {
-      return res.status(200).send(MAIN_MENU);
+    // സ്വന്തം നോട്ടിഫിക്കേഷനുകളോ '2 new messages' പോലുള്ള സമ്മറികളോ അവഗണിക്കുന്നു
+    if (!sender || ["whatsapp", "you", "നിങ്ങൾ"].includes(sender.toLowerCase())) {
+      return res.status(204).send("");
+    }
+    if (!message || /^\d+\s+(new\s+)?messages?(\s+from\s+\d+\s+chats?)?$/i.test(message) || /^\d+\s+പുതിയ\s+സന്ദേശങ്ങൾ$/.test(message)) {
+      return res.status(204).send("");
     }
 
     const lowerMsg = message.toLowerCase();
 
-    // Reset to main menu
+    // പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ
     if (["hi", "hello", "start", "menu", "0", "ഹായ്"].includes(lowerMsg)) {
-      delete sessions[sender];
+      await clearSession(sender);
       return res.status(200).send(MAIN_MENU);
     }
 
-    // Check if user is currently in registration flow
-    if (sessions[sender] && sessions[sender].step !== undefined) {
-      const session = sessions[sender];
-      const currentStep = session.step;
+    // അപേക്ഷകൻ ചോദ്യങ്ങൾക്ക് ഉത്തരം നൽകിക്കൊണ്ടിരിക്കുകയാണോ എന്ന് പരിശോധിക്കുന്നു
+    const session = await getSession(sender);
+    if (session && session.step !== undefined) {
+      const now = Date.now();
 
+      // ചോദ്യം ചോദിച്ച് 2.5 സെക്കൻഡിനുള്ളിൽ വരുന്ന ഇരട്ട മെസ്സേജുകൾ അവഗണിക്കുന്നു
+      if (session.lastReplyAt && now - session.lastReplyAt < 2500) {
+        return res.status(204).send("");
+      }
+      // ഒരേ മെസ്സേജ് തന്നെ 10 സെക്കൻഡിനുള്ളിൽ ആവർത്തിച്ചു വന്നാൽ അവഗണിക്കുന്നു
+      if (session.lastUserMsg === message && session.lastReplyAt && now - session.lastReplyAt < 10000) {
+        return res.status(204).send("");
+      }
+
+      const currentStep = session.step;
       session.data[FIELD_KEYS[currentStep]] = message;
       session.step += 1;
+      session.lastUserMsg = message;
+      session.lastReplyAt = Date.now();
 
       if (session.step < QUESTIONS.length) {
+        await saveSession(sender, session);
         return res.status(200).send(QUESTIONS[session.step]);
       }
 
-      // All 10 questions completed -> Save to Google Sheet
+      // 10 ചോദ്യങ്ങളും പൂർത്തിയായാൽ Google Sheet-ലേക്ക് സേവ് ചെയ്യുന്നു
       const completedData = {
+        action: "submit",
         timestamp: new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }),
         whatsappSender: sender,
         ...session.data
       };
 
-      delete sessions[sender];
+      delete memorySessions[sender];
 
-      if (process.env.GOOGLE_SCRIPT_URL) {
+      const scriptUrl = getScriptUrl();
+      if (scriptUrl) {
         try {
-          await fetch(process.env.GOOGLE_SCRIPT_URL, {
+          await fetch(scriptUrl, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            redirect: "follow",
             body: JSON.stringify(completedData)
           });
         } catch (err) {
-          console.error("Google Sheet Error:", err);
+          console.error("Google Sheet Submit Error:", err);
         }
       }
 
@@ -132,7 +295,13 @@ export default async function handler(req, res) {
 
     // Option 2: Coordinator Application
     if (message === "2") {
-      sessions[sender] = { step: 0, data: {} };
+      const newSession = {
+        step: 0,
+        data: {},
+        lastUserMsg: message,
+        lastReplyAt: Date.now()
+      };
+      await saveSession(sender, newSession);
       const introReg = `📋 *പഞ്ചായത്ത് വനിതാ കോർഡിനേറ്റർ*
 ━━━━━━━━━━━━━━━━━━━━
 ഉത്തരവാദിത്വബോധത്തോടെ പ്രവർത്തിക്കാൻ താല്പര്യമുള്ള, കുറഞ്ഞത് *SSLC* എങ്കിലും വിദ്യാഭ്യാസ യോഗ്യതയുള്ള വനിതകൾക്ക് അപേക്ഷിക്കാം.
@@ -177,7 +346,6 @@ ${QUESTIONS[0]}`;
       return res.status(200).send(contactMsg);
     }
 
-    // Default fallback
     return res.status(200).send(MAIN_MENU);
   } catch (error) {
     console.error("Webhook Error:", error);
