@@ -156,42 +156,47 @@ function parseInput(req) {
   const q = req.query || {};
   const qSender = getField(q, ["sender", "from", "phone"]);
   const qMsg = getField(q, ["message", "text", "msg"]);
-  if (qSender || qMsg) {
-    return { sender: qSender, message: qMsg };
-  }
 
+  let bodyObj = {};
   let raw = "";
   try {
     raw = req.body;
   } catch (e) {
-    return {};
-  }
-  if (!raw) return {};
-  if (typeof raw === "object" && !Buffer.isBuffer(raw)) {
-    return {
-      sender: getField(raw, ["sender", "from", "phone"]),
-      message: getField(raw, ["message", "text", "msg"])
-    };
+    raw = "";
   }
 
-  const str = Buffer.isBuffer(raw) ? raw.toString("utf8").trim() : String(raw).trim();
-  try {
-    const parsed = JSON.parse(str);
-    return {
-      sender: getField(parsed, ["sender", "from", "phone"]),
-      message: getField(parsed, ["message", "text", "msg"])
-    };
-  } catch (e) {
-    try {
-      const parsed = JSON.parse(str.replace(/\r\n/g, "\\n").replace(/\n/g, "\\n").replace(/\r/g, "\\n"));
-      return {
-        sender: getField(parsed, ["sender", "from", "phone"]),
-        message: getField(parsed, ["message", "text", "msg"])
-      };
-    } catch (e2) {
-      return {};
+  if (raw) {
+    if (typeof raw === "object" && !Buffer.isBuffer(raw)) {
+      bodyObj = raw;
+    } else {
+      const str = Buffer.isBuffer(raw) ? raw.toString("utf8").trim() : String(raw).trim();
+      try {
+        const parsed = JSON.parse(str);
+        if (parsed && typeof parsed === "object") {
+          bodyObj = parsed;
+        }
+      } catch (e) {
+        try {
+          const parsed = JSON.parse(str.replace(/\r\n/g, "\\n").replace(/\n/g, "\\n").replace(/\r/g, "\\n"));
+          if (parsed && typeof parsed === "object") {
+            bodyObj = parsed;
+          }
+        } catch (e2) {
+          if (!qMsg && str) {
+            bodyObj = { message: str };
+          }
+        }
+      }
     }
   }
+
+  const bSender = getField(bodyObj, ["sender", "from", "phone"]);
+  const bMsg = getField(bodyObj, ["message", "text", "msg"]);
+
+  return {
+    sender: bSender || qSender,
+    message: bMsg || qMsg
+  };
 }
 
 function getRedisConfig() {
@@ -246,7 +251,6 @@ async function clearSession(sender) {
   }
 }
 
-// WhatsApp Business-ൽ പേര് ചേർന്നു വരുന്ന ("Ranjith: 2" അല്ലെങ്കിൽ "~ Ranjith: 2") ഭാഗം നീക്കം ചെയ്യുന്നു
 function cleanMessageLine(line, sender, isApplying) {
   let text = stripInvisible(line);
   if (sender && text.startsWith(sender + ":")) {
@@ -290,6 +294,8 @@ function extractLatestMessage(rawMsg, sender, session) {
 module.exports = async function handler(req, res) {
   try {
     const input = parseInput(req);
+    console.log("INCOMING:", JSON.stringify({ query: req.query, body: req.body, parsed: input }));
+
     const sender = normalizeSender(input.sender || "");
     const rawMessage = stripInvisible(input.message || "");
 
