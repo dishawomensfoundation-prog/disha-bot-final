@@ -1,5 +1,7 @@
 const memorySessions = {};
-const SESSION_TTL_MS = 30 * 60 * 1000; // 30 മിനിറ്റ് വരെ വിവരങ്ങൾ സൂക്ഷിക്കും
+const inFlightSenders = {};
+const replyHistory = {};
+const SESSION_TTL_MS = 30 * 60 * 1000; // 30 മിനിറ്റ് വരെ അപേക്ഷാ വിവരങ്ങൾ സൂക്ഷിക്കും
 
 const QUESTIONS = [
   "1️⃣ നിങ്ങളുടെ *പൂർണ്ണമായ പേര്* (Full Name) ടൈപ്പ് ചെയ്യുക:",
@@ -137,6 +139,16 @@ function parseIncomingBody(rawBody) {
   }
 }
 
+async function fetchWithTimeout(url, options, timeoutMs = 3500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function getSession(sender) {
   const now = Date.now();
   const cached = memorySessions[sender];
@@ -147,22 +159,30 @@ async function getSession(sender) {
   const scriptUrl = getScriptUrl();
   if (scriptUrl) {
     try {
-      const resp = await fetch(scriptUrl, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        redirect: "follow",
-        body: JSON.stringify({ action: "getSession", sender })
-      });
+      const resp = await fetchWithTimeout(
+        scriptUrl,
+        {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          redirect: "follow",
+          body: JSON.stringify({ action: "getSession", sender })
+        },
+        3500
+      );
       const text = await resp.text();
       if (text && text !== "null" && text.startsWith("{")) {
         const parsed = JSON.parse(text);
-        if (parsed && (parsed.stage || parsed.step !== undefined) && (!parsed.updatedAt || now - parsed.updatedAt < SESSION_TTL_MS)) {
+        if (
+          parsed &&
+          (parsed.stage || parsed.step !== undefined) &&
+          (!parsed.updatedAt || now - parsed.updatedAt < SESSION_TTL_MS)
+        ) {
           memorySessions[sender] = parsed;
           return parsed;
         }
       }
     } catch (err) {
-      console.error("Get Session Error:", err);
+      console.error("Get Session Timeout/Error:", err.message);
     }
   }
   return null;
@@ -175,18 +195,22 @@ async function saveSession(sender, sessionObj) {
   const scriptUrl = getScriptUrl();
   if (scriptUrl) {
     try {
-      await fetch(scriptUrl, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        redirect: "follow",
-        body: JSON.stringify({
-          action: "saveSession",
-          sender,
-          session: sessionObj
-        })
-      });
+      await fetchWithTimeout(
+        scriptUrl,
+        {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          redirect: "follow",
+          body: JSON.stringify({
+            action: "saveSession",
+            sender,
+            session: sessionObj
+          })
+        },
+        2500
+      );
     } catch (err) {
-      console.error("Save Session Error:", err);
+      console.error("Save Session Background Notice:", err.message);
     }
   }
 }
@@ -196,16 +220,28 @@ async function clearSession(sender) {
   const scriptUrl = getScriptUrl();
   if (scriptUrl) {
     try {
-      await fetch(scriptUrl, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        redirect: "follow",
-        body: JSON.stringify({ action: "clearSession", sender })
-      });
+      await fetchWithTimeout(
+        scriptUrl,
+        {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          redirect: "follow",
+          body: JSON.stringify({ action: "clearSession", sender })
+        },
+        2000
+      );
     } catch (err) {
-      console.error("Clear Session Error:", err);
+      console.error("Clear Session Background Notice:", err.message);
     }
   }
+}
+
+function sendReply(res, sender, message, replyText) {
+  replyHistory[sender] = {
+    lastMsg: message,
+    lastReplyAt: Date.now()
+  };
+  return res.status(200).send(replyText);
 }
 
 export default async function handler(req, res) {
@@ -218,7 +254,7 @@ export default async function handler(req, res) {
       return res.status(200).send("Bot Active | ❌ Google Sheet Error: URL must end with /exec");
     }
     try {
-      const check = await fetch(scriptUrl, { method: "GET", redirect: "follow" });
+      const check = await fetchWithTimeout(scriptUrl, { method: "GET", redirect: "follow" }, 5000);
       const statusText = await check.text();
       return res.status(200).send(`Bot Active | ✅ Google Sheet Connected (${statusText.slice(0, 40)})`);
     } catch (e) {
@@ -230,55 +266,66 @@ export default async function handler(req, res) {
     return res.status(405).send("Method Not Allowed");
   }
 
+  const body = parseIncomingBody(req.body);
+  const sender = normalizeSender(body.sender || body.from || body.phone || "");
+  const message = (body.message || body.text || body.msg || "").toString().trim();
+
+  // സ്വന്തം നോട്ടിഫിക്കേഷനുകളോ '2 new messages' പോലുള്ള സമ്മറികളോ അവഗണിക്കുന്നു
+  if (!sender || ["whatsapp", "you", "നിങ്ങൾ"].includes(sender.toLowerCase())) {
+    return res.status(204).send("");
+  }
+  if (
+    !message ||
+    /^\d+\s+(new\s+)?messages?(\s+from\s+\d+\s+chats?)?$/i.test(message) ||
+    /^\d+\s+പുതിയ\s+സന്ദേശങ്ങൾ$/.test(message)
+  ) {
+    return res.status(204).send("");
+  }
+
+  // ഒരേ ആളുടെ രണ്ട് നോട്ടിഫിക്കേഷനുകൾ ഒരേ നിമിഷം വന്നാൽ രണ്ടാമത്തേത് തടയുന്നു
+  if (inFlightSenders[sender]) {
+    return res.status(204).send("");
+  }
+
+  const prev = replyHistory[sender];
+  const now = Date.now();
+  if (prev) {
+    // മറുപടി അയച്ച് 3.5 സെക്കൻഡിനുള്ളിൽ വരുന്ന ഇരട്ട നോട്ടിഫിക്കേഷനുകൾ അവഗണിക്കുന്നു
+    if (now - prev.lastReplyAt < 3500) {
+      return res.status(204).send("");
+    }
+    // ഒരേ മെസ്സേജ് തന്നെ 15 സെക്കൻഡിനുള്ളിൽ ആവർത്തിച്ചു വന്നാൽ ('hi' 3 തവണ വരുന്നത് പോലുള്ളവ) അവഗണിക്കുന്നു
+    if (prev.lastMsg === message && now - prev.lastReplyAt < 15000) {
+      return res.status(204).send("");
+    }
+  }
+
+  inFlightSenders[sender] = true;
+
   try {
-    const body = parseIncomingBody(req.body);
-    const sender = normalizeSender(body.sender || body.from || body.phone || "");
-    const message = (body.message || body.text || body.msg || "").toString().trim();
-
-    if (!sender || ["whatsapp", "you", "നിങ്ങൾ"].includes(sender.toLowerCase())) {
-      return res.status(204).send("");
-    }
-    if (!message || /^\d+\s+(new\s+)?messages?(\s+from\s+\d+\s+chats?)?$/i.test(message) || /^\d+\s+പുതിയ\s+സന്ദേശങ്ങൾ$/.test(message)) {
-      return res.status(204).send("");
-    }
-
     const lowerMsg = message.toLowerCase();
 
-    // പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ
+    // പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ ('hi', '0' മുതലായവ) - കാത്തുനിൽക്കാതെ ഉടൻ മറുപടി നൽകുന്നു
     if (["hi", "hello", "start", "menu", "0", "ഹായ്"].includes(lowerMsg)) {
       await clearSession(sender);
-      return res.status(200).send(MAIN_MENU);
+      return sendReply(res, sender, message, MAIN_MENU);
     }
 
     const session = await getSession(sender);
 
     if (session) {
-      const now = Date.now();
-
-      // ഇരട്ട മെസ്സേജുകൾ തടയുന്നു
-      if (session.lastReplyAt && now - session.lastReplyAt < 2500) {
-        return res.status(204).send("");
-      }
-      if (session.lastUserMsg === message && session.lastReplyAt && now - session.lastReplyAt < 10000) {
-        return res.status(204).send("");
-      }
-
       // ഉപ-മെനു (ജോലിയെക്കുറിച്ച് അറിയാൻ / അപേക്ഷിക്കാൻ)
       if (session.stage === "coord_menu") {
         if (message === "1") {
-          session.lastUserMsg = message;
-          session.lastReplyAt = Date.now();
           await saveSession(sender, session);
-          return res.status(200).send(COORD_JOB_DETAILS);
+          return sendReply(res, sender, message, COORD_JOB_DETAILS);
         }
 
         if (message === "2") {
           const appSession = {
             stage: "applying",
             step: 0,
-            data: {},
-            lastUserMsg: message,
-            lastReplyAt: Date.now()
+            data: {}
           };
           await saveSession(sender, appSession);
           const introReg = `✍️ *പഞ്ചായത്ത് വനിതാ കോർഡിനേറ്റർ - അപേക്ഷാ ഫോം*
@@ -289,10 +336,10 @@ _(റദ്ദാക്കാൻ എപ്പോൾ വേണമെങ്കി�
 ━━━━━━━━━━━━━━━━━━━━
 
 ${QUESTIONS[0]}`;
-          return res.status(200).send(introReg);
+          return sendReply(res, sender, message, introReg);
         }
 
-        return res.status(200).send(COORD_SUB_MENU);
+        return sendReply(res, sender, message, COORD_SUB_MENU);
       }
 
       // 10 ചോദ്യങ്ങളുള്ള അപേക്ഷാ ഫോം
@@ -300,15 +347,13 @@ ${QUESTIONS[0]}`;
         const currentStep = session.step;
         session.data[FIELD_KEYS[currentStep]] = message;
         session.step += 1;
-        session.lastUserMsg = message;
-        session.lastReplyAt = Date.now();
 
         if (session.step < QUESTIONS.length) {
           await saveSession(sender, session);
-          return res.status(200).send(QUESTIONS[session.step]);
+          return sendReply(res, sender, message, QUESTIONS[session.step]);
         }
 
-        // 10 ചോദ്യങ്ങളും പൂർത്തിയായാൽ Google Sheet-ലേക്ക് സേവ് ചെയ്യുന്നു
+        // 10 ചോദ്യങ്ങളും പൂർത്തിയായാൽ Google Sheet-ലേക്ക് കൃത്യമായി സേവ് ചെയ്യുന്നു
         const completedData = {
           action: "submit",
           timestamp: new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }),
@@ -320,15 +365,22 @@ ${QUESTIONS[0]}`;
 
         const scriptUrl = getScriptUrl();
         if (scriptUrl) {
-          try {
-            await fetch(scriptUrl, {
-              method: "POST",
-              headers: { "Content-Type": "text/plain;charset=utf-8" },
-              redirect: "follow",
-              body: JSON.stringify(completedData)
-            });
-          } catch (err) {
-            console.error("Google Sheet Submit Error:", err);
+          for (let attempt = 1; attempt <= 2; attempt++) {
+            try {
+              const submitResp = await fetchWithTimeout(
+                scriptUrl,
+                {
+                  method: "POST",
+                  headers: { "Content-Type": "text/plain;charset=utf-8" },
+                  redirect: "follow",
+                  body: JSON.stringify(completedData)
+                },
+                6000
+              );
+              if (submitResp.ok) break;
+            } catch (err) {
+              console.error(`Submit Attempt ${attempt} Error:`, err.message);
+            }
           }
         }
 
@@ -340,7 +392,7 @@ ${QUESTIONS[0]}`;
 ━━━━━━━━━━━━━━━━━━━━
 🏠 പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
 
-        return res.status(200).send(successMsg);
+        return sendReply(res, sender, message, successMsg);
       }
     }
 
@@ -351,68 +403,3 @@ ${QUESTIONS[0]}`;
 
 👉 *Reg. No:* 141/IV/26 (Kunnamkulam SRO)
 ━━━━━━━━━━━━━━━━━━━━
-
-📩 സ്ത്രീ ശാക്തീകരണം, സാമൂഹിക ക്ഷേമ പ്രവർത്തനങ്ങൾ, സ്വയംതൊഴിൽ പരിശീലനം എന്നിവ ലക്ഷ്യമാക്കി കുന്നംകുളം ആസ്ഥാനമായി പ്രവർത്തിക്കുന്ന, രജിസ്റ്റർ ചെയ്ത പബ്ലിക് ചാരിറ്റബിൾ ട്രസ്റ്റാണ് *ദിശ വനിത ഫൗണ്ടേഷൻ*.
-
-✨ *ഞങ്ങളുടെ പ്രധാന ലക്ഷ്യങ്ങൾ:*
-
-👉 വീട്ടമ്മമാർക്കും, യുവതികൾക്കും സ്വന്തമായി വരുമാനം കണ്ടെത്താനുള്ള തൊഴിൽ പരിശീലനങ്ങൾ സംഘടിപ്പിക്കുക.
-👉 സ്ത്രീകൾക്ക് ചെറുകിട സംരംഭങ്ങൾ ആരംഭിക്കുന്നതിനുള്ള സാമ്പത്തിക പിന്തുണ നൽകുക.
-👉 സാമ്പത്തികമായി പിന്നോക്കം നിൽക്കുന്ന വിദ്യാർത്ഥിനികൾക്കുള്ള സ്കോളർഷിപ്പുകൾ, പഠനോപകരണ വിതരണം, തുടർപഠന സഹായം.
-👉 കിടപ്പാടമില്ലാത്ത നിർദ്ധനരായ സ്ത്രീകൾക്ക് സുരക്ഷിതമായ താമസസൗകര്യം ഒരുക്കുന്നതിനുള്ള സഹായങ്ങളും അടിയന്തര ക്ഷേമ പ്രവർത്തനങ്ങളും.
-👉 *പ്രാദേശിക പ്രവർത്തന ശൃംഖല:* ഓരോ പഞ്ചായത്തിലും, മുനിസിപ്പാലിറ്റിയിലും വനിതാ കോർഡിനേറ്റർമാരുടെ നേതൃത്വത്തിൽ അർഹരായവരെ നേരിട്ട് കണ്ടെത്തി സഹായം എത്തിക്കുന്ന പ്രവർത്തന രീതി.
-
-━━━━━━━━━━━━━━━━━━━━
-🏠 പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
-      return res.status(200).send(aboutMsg);
-    }
-
-    // Option 2: Coordinator Sub-Menu (ജോലിയെക്കുറിച്ച് അറിയാൻ / അപേക്ഷിക്കാൻ)
-    if (message === "2") {
-      const subMenuSession = {
-        stage: "coord_menu",
-        lastUserMsg: message,
-        lastReplyAt: Date.now()
-      };
-      await saveSession(sender, subMenuSession);
-      return res.status(200).send(COORD_SUB_MENU);
-    }
-
-    // Option 3: Donation (വെബ്സൈറ്റ് ലിങ്ക് നീക്കം ചെയ്തത്)
-    if (message === "3") {
-      const donateMsg = `🤝 *ദിശ വനിത ഫൗണ്ടേഷൻ - സംഭാവനകൾ (Donate)*
-━━━━━━━━━━━━━━━━━━━━
-
-നിങ്ങളുടെ ചെറിയ സഹായങ്ങൾ പോലും അർഹരായ നിരവധി കുടുംബങ്ങൾക്ക് വലിയ കൈത്താങ്ങാകും. സംഭാവനകൾ നൽകുന്നതുമായി ബന്ധപ്പെട്ട കൂടുതൽ വിവരങ്ങൾക്ക് ഞങ്ങളുടെ ഓഫീസുമായി ബന്ധപ്പെടുക:
-
-📞 *ഫോൺ:* 6235609730
-💬 *വാട്സാപ്പ്:* 9495590407
-
-━━━━━━━━━━━━━━━━━━━━
-🏠 പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
-      return res.status(200).send(donateMsg);
-    }
-
-    // Option 4: Contact Us (വെബ്സൈറ്റ് ലിങ്ക് നീക്കം ചെയ്തത്)
-    if (message === "4") {
-      const contactMsg = `📞 *ഞങ്ങളുമായി ബന്ധപ്പെടാൻ (Contact Us)*
-━━━━━━━━━━━━━━━━━━━━
-
-🏛️ *ദിശ വനിത ഫൗണ്ടേഷൻ (Disha Women's Foundation)*
-📋 *Reg. No:* 141/IV/26 (Kunnamkulam SRO)
-
-📍 *വിലാസം:* പട്ടാമ്പി റോഡ്, കുന്നംകുളം, തൃശ്ശൂർ ജില്ല
-📱 *മൊബൈൽ:* 6235609730
-💬 *വാട്സാപ്പ്:* 9495590407
-
-━━━━━━━━━━━━━━━━━━━━
-🏠 പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
-      return res.status(200).send(contactMsg);
-    }
-
-    return res.status(200).send(MAIN_MENU);
-  } catch (error) {
-    console.error("Webhook Error:", error);
-    return res.status(200).send(MAIN_MENU);
-  }
-}
