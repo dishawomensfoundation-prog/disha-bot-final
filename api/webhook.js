@@ -1,6 +1,6 @@
 const sessions = {};
 const replyHistory = {};
-const SESSION_TTL_MS = 20 * 60 * 1000; // 20 മിനിറ്റ്
+const SESSION_TTL_MS = 30 * 60 * 1000;
 
 const QUESTIONS = [
   "1️⃣ നിങ്ങളുടെ *പൂർണ്ണമായ പേര്* (Full Name) ടൈപ്പ് ചെയ്യുക:",
@@ -219,10 +219,10 @@ module.exports = async function handler(req, res) {
     const now = Date.now();
     const prev = replyHistory[sender];
     if (prev) {
-      if (now - prev.lastReplyAt < 3500) {
+      if (now - prev.lastReplyAt < 3000) {
         return res.status(204).send("");
       }
-      if (prev.lastMsg === message && now - prev.lastReplyAt < 15000) {
+      if (prev.lastMsg === message && now - prev.lastReplyAt < 12000) {
         return res.status(204).send("");
       }
     }
@@ -280,20 +280,15 @@ ${QUESTIONS[0]}`;
         const successMsg = `✅ *അപേക്ഷ വിജയകരമായി സമർപ്പിച്ചു കഴിഞ്ഞു!*
 ━━━━━━━━━━━━━━━━━━━━
 
-നന്ദി *${d.name}*, നിങ്ങളുടെ കോർഡിനേറ്റർ അപേക്ഷ ദിശ വനിത ഫൗണ്ടേഷനിൽ ലഭിച്ചിട്ടുണ്ട്. വിവരങ്ങൾ പരിശോധിച്ച ശേഷം ഞങ്ങളുടെ ടീം നിങ്ങളെ ബന്ധപ്പെടുന്നതാണ്.
+നന്ദി *${d.name}*, നിങ്ങളുടെ കോർഡിനേറ്റർ അപേക്ഷ ദിശ വനിത ഫൗണ്ടേഷനിൽ ലഭിച്ചിട്ടുണ്ട്.
 
-📋 *സമർപ്പിച്ച വിവരങ്ങൾ:*
-👤 *പേര്:* ${d.name}
-🎂 *വയസ്സ്:* ${d.age}
-📍 *സ്ഥലം:* ${d.place}
-🏛️ *പഞ്ചായത്ത്/മുനിസിപ്പാലിറ്റി:* ${d.panchayat}
-🗺️ *ജില്ല:* ${d.district}
+📋 *അപേക്ഷാ സംഗ്രഹം:*
+👤 *പേര്:* ${d.name} (${d.age})
+📍 *സ്ഥലം:* ${d.place}, ${d.panchayat} (${d.district})
 🎓 *യോഗ്യത:* ${d.qualification}
-💼 *മുൻപരിചയം:* ${d.experience}
-🛵 *ടു വീലർ:* ${d.twoWheeler}
 📱 *മൊബൈൽ:* ${d.mobile}
-📝 *ബയോഡാറ്റ:* ${d.bio}
 
+വിവരങ്ങൾ പരിശോധിച്ച ശേഷം ഞങ്ങളുടെ ടീം നിങ്ങളെ ബന്ധപ്പെടുന്നതാണ്.
 ━━━━━━━━━━━━━━━━━━━━
 🏠 പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
 
