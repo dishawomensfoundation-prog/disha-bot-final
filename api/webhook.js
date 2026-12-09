@@ -126,8 +126,12 @@ const CONTACT_US = `📞 *ഞങ്ങളുമായി ബന്ധപ്പ�
 ━━━━━━━━━━━━━━━━━━━━
 🏠 പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
 
+function stripInvisible(str) {
+  return String(str || "").replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, "").trim();
+}
+
 function normalizeSender(raw) {
-  return String(raw || "")
+  return stripInvisible(raw)
     .replace(/\s*\(\d+\s*(new\s+)?messages?\)\s*$/i, "")
     .replace(/\s*\(\d+\s*പുതിയ\s*സന്ദേശങ്ങൾ\)\s*$/, "")
     .trim();
@@ -164,26 +168,33 @@ function parseInput(req) {
 }
 
 function getRedisConfig() {
-  const url = (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || "").trim();
-  const token = (process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || "").trim();
+  const url = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || "").trim();
+  const token = (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || "").trim();
   return url && token ? { url, token } : null;
 }
 
-async function getSession(sender) {
+async function redisCommand(cmdArray) {
   const redis = getRedisConfig();
-  if (redis) {
-    try {
-      const resp = await fetch(`${redis.url}/get/${encodeURIComponent("disha:" + sender)}`, {
-        headers: { Authorization: `Bearer ${redis.token}` }
-      });
-      const data = await resp.json();
-      if (data && data.result) {
-        return JSON.parse(data.result);
-      }
-      return null;
-    } catch (e) {
-      console.error("Redis Get Error:", e.message);
+  if (!redis) return null;
+  const resp = await fetch(redis.url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${redis.token}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(cmdArray)
+  });
+  return resp.json();
+}
+
+async function getSession(sender) {
+  try {
+    const data = await redisCommand(["GET", `disha:${sender}`]);
+    if (data && data.result) {
+      return JSON.parse(data.result);
     }
+  } catch (e) {
+    console.error("Redis Get Error:", e.message);
   }
   const existing = memorySessions[sender];
   return existing && Date.now() - existing.updatedAt < SESSION_TTL_MS ? existing : null;
@@ -192,42 +203,50 @@ async function getSession(sender) {
 async function saveSession(sender, obj) {
   obj.updatedAt = Date.now();
   memorySessions[sender] = obj;
-  const redis = getRedisConfig();
-  if (redis) {
-    try {
-      await fetch(`${redis.url}/set/${encodeURIComponent("disha:" + sender)}?EX=1800`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${redis.token}` },
-        body: JSON.stringify(obj)
-      });
-    } catch (e) {
-      console.error("Redis Set Error:", e.message);
-    }
+  try {
+    await redisCommand(["SET", `disha:${sender}`, JSON.stringify(obj), "EX", "1800"]);
+  } catch (e) {
+    console.error("Redis Set Error:", e.message);
   }
 }
 
 async function clearSession(sender) {
   delete memorySessions[sender];
-  const redis = getRedisConfig();
-  if (redis) {
-    try {
-      await fetch(`${redis.url}/del/${encodeURIComponent("disha:" + sender)}`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${redis.token}` }
-      });
-    } catch (e) {
-      console.error("Redis Del Error:", e.message);
-    }
+  try {
+    await redisCommand(["DEL", `disha:${sender}`]);
+  } catch (e) {
+    console.error("Redis Del Error:", e.message);
   }
+}
+
+// വാട്സ്ആപ്പിൽ പഴയ വായിക്കാത്ത മെസ്സേജുകൾ ചേർന്നു വന്നാലും ("hi\n2") ഏറ്റവും പുതിയ മറുപടി വേർതിരിച്ചെടുക്കുന്നു
+function extractLatestMessage(rawMsg, session) {
+  const clean = stripInvisible(rawMsg);
+  if (!clean) return "";
+
+  if (session && session.lastRawMsg && clean.startsWith(session.lastRawMsg + "\n")) {
+    const diff = clean.slice(session.lastRawMsg.length + 1).trim();
+    if (diff) return diff;
+  }
+
+  const lines = clean.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if (lines.length <= 1) return clean;
+
+  // 10-ാമത്തെ ചോദ്യത്തിൽ (ബയോഡാറ്റ) ഒന്നിലധികം വരികൾ അനുവദിക്കുന്നു
+  if (session && session.stage === "applying" && session.step === 9) {
+    return clean;
+  }
+
+  return lines[lines.length - 1];
 }
 
 module.exports = async function handler(req, res) {
   try {
     const input = parseInput(req);
     const sender = normalizeSender(input.sender || input.from || input.phone || "");
-    const message = String(input.message || input.text || input.msg || "").trim();
+    const rawMessage = stripInvisible(input.message || input.text || input.msg || "");
 
-    if (req.method === "GET" && !sender && !message) {
+    if (req.method === "GET" && !sender && !rawMessage) {
       const mode = getRedisConfig() ? "Redis Shared Memory" : "Fast Direct Mode";
       return res.status(200).send(`Disha Women's Foundation Bot is Active (${mode})`);
     }
@@ -236,17 +255,24 @@ module.exports = async function handler(req, res) {
       return res.status(204).send("");
     }
     if (
-      !message ||
-      /^\d+\s+(new\s+)?messages?(\s+from\s+\d+\s+chats?)?$/i.test(message) ||
-      /^\d+\s+പുതിയ\s+സന്ദേശങ്ങൾ$/.test(message)
+      !rawMessage ||
+      /^\d+\s+(new\s+)?messages?(\s+from\s+\d+\s+chats?)?$/i.test(rawMessage) ||
+      /^\d+\s+പുതിയ\s+സന്ദേശങ്ങൾ$/.test(rawMessage)
     ) {
       return res.status(204).send("");
     }
 
-    // ഒരേ സെക്കൻഡിൽ ആൻഡ്രോയിഡ് നോട്ടിഫിക്കേഷൻ ഇരട്ടിക്കുന്നത് മാത്രം തടയുന്നു (1.2 സെക്കൻഡ്)
+    const session = await getSession(sender);
+    const message = extractLatestMessage(rawMessage, session);
+
+    if (!message) {
+      return res.status(204).send("");
+    }
+
+    // ഒരേ സെക്കൻഡിൽ നോട്ടിഫിക്കേഷൻ ഇരട്ടിക്കുന്നത് തടയുന്നു
     const now = Date.now();
-    const sigKey = `${sender}::${message}`;
-    if (recentSignatures[sigKey] && now - recentSignatures[sigKey] < 1200) {
+    const sigKey = `${sender}::${rawMessage}`;
+    if (recentSignatures[sigKey] && now - recentSignatures[sigKey] < 1500) {
       return res.status(204).send("");
     }
     recentSignatures[sigKey] = now;
@@ -254,20 +280,18 @@ module.exports = async function handler(req, res) {
     const lowerMsg = message.toLowerCase();
 
     if (["hi", "hello", "start", "menu", "0", "ഹായ്"].includes(lowerMsg)) {
-      await clearSession(sender);
+      await saveSession(sender, { stage: "main", lastRawMsg: rawMessage });
       return res.status(200).send(MAIN_MENU);
     }
-
-    const session = await getSession(sender);
 
     if (session) {
       if (session.stage === "coord_menu") {
         if (message === "1") {
-          await saveSession(sender, session);
+          await saveSession(sender, { stage: "coord_menu", lastRawMsg: rawMessage });
           return res.status(200).send(COORD_JOB_DETAILS);
         }
         if (message === "2") {
-          await saveSession(sender, { stage: "applying", step: 0, data: {} });
+          await saveSession(sender, { stage: "applying", step: 0, data: {}, lastRawMsg: rawMessage });
           const introReg = `✍️ *പഞ്ചായത്ത് വനിതാ കോർഡിനേറ്റർ - അപേക്ഷാ ഫോം*
 ━━━━━━━━━━━━━━━━━━━━
 ഉത്തരവാദിത്വബോധത്തോടെ പ്രവർത്തിക്കാൻ താല്പര്യമുള്ള, കുറഞ്ഞത് *SSLC* എങ്കിലും വിദ്യാഭ്യാസ യോഗ്യതയുള്ള വനിതകൾക്ക് അപേക്ഷിക്കാം.
@@ -278,7 +302,7 @@ _(റദ്ദാക്കാൻ എപ്പോൾ വേണമെങ്കി�
 ${QUESTIONS[0]}`;
           return res.status(200).send(introReg);
         }
-        await saveSession(sender, session);
+        await saveSession(sender, { stage: "coord_menu", lastRawMsg: rawMessage });
         return res.status(200).send(COORD_SUB_MENU);
       }
 
@@ -286,6 +310,7 @@ ${QUESTIONS[0]}`;
         const currentStep = session.step;
         session.data[FIELD_KEYS[currentStep]] = message;
         session.step += 1;
+        session.lastRawMsg = rawMessage;
 
         if (session.step < QUESTIONS.length) {
           await saveSession(sender, session);
@@ -315,22 +340,26 @@ ${QUESTIONS[0]}`;
     }
 
     if (message === "1") {
+      await saveSession(sender, { stage: "main", lastRawMsg: rawMessage });
       return res.status(200).send(ABOUT_US);
     }
 
     if (message === "2") {
-      await saveSession(sender, { stage: "coord_menu" });
+      await saveSession(sender, { stage: "coord_menu", lastRawMsg: rawMessage });
       return res.status(200).send(COORD_SUB_MENU);
     }
 
     if (message === "3") {
+      await saveSession(sender, { stage: "main", lastRawMsg: rawMessage });
       return res.status(200).send(DONATION);
     }
 
     if (message === "4") {
+      await saveSession(sender, { stage: "main", lastRawMsg: rawMessage });
       return res.status(200).send(CONTACT_US);
     }
 
+    await saveSession(sender, { stage: "main", lastRawMsg: rawMessage });
     return res.status(200).send(MAIN_MENU);
   } catch (error) {
     console.error("Webhook Error:", error);
