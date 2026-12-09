@@ -25,7 +25,7 @@ const FIELD_KEYS = [
   "experience",
   "twoWheeler",
   "mobile",
-  "bio"
+  "willingness"
 ];
 
 const MAIN_MENU = `🙏 *നമസ്കാരം*
@@ -284,10 +284,6 @@ function extractLatestMessage(rawMsg, sender, session) {
   if (lines.length === 0) return "";
   if (lines.length === 1) return lines[0];
 
-  if (isApplying && session.step === 9) {
-    return lines.join("\n");
-  }
-
   return lines[lines.length - 1];
 }
 
@@ -372,18 +368,22 @@ ${QUESTIONS[0]}`;
         const d = session.data;
         await clearSession(sender);
 
-        const successMsg = `✅ *അപേക്ഷ വിജയകരമായി സമർപ്പിച്ചു കഴിഞ്ഞു!*
+        const successMsg = `✅ *നന്ദി ${d.name}, നിങ്ങളുടെ അപേക്ഷ വിജയകരമായി സമർപ്പിച്ചു കഴിഞ്ഞു!*
 ━━━━━━━━━━━━━━━━━━━━
+നിങ്ങളുടെ കോർഡിനേറ്റർ അപേക്ഷ ദിശ വനിത ഫൗണ്ടേഷനിൽ ലഭിച്ചിട്ടുണ്ട്. വിവരങ്ങൾ പരിശോധിച്ച ശേഷം ഞങ്ങളുടെ ടീം നിങ്ങളെ ബന്ധപ്പെടുന്നതാണ്.
 
-നന്ദി *${d.name}*, നിങ്ങളുടെ കോർഡിനേറ്റർ അപേക്ഷ ദിശ വനിത ഫൗണ്ടേഷനിൽ ലഭിച്ചിട്ടുണ്ട്.
-
-📋 *അപേക്ഷാ സംഗ്രഹം:*
-👤 *പേര്:* ${d.name} (${d.age})
-📍 *സ്ഥലം:* ${d.place}, ${d.panchayat} (${d.district})
+📋 *സമർപ്പിച്ച വിവരങ്ങൾ:*
+👤 *പേര്:* ${d.name}
+🎂 *വയസ്സ്:* ${d.age}
+📍 *സ്ഥലം:* ${d.place}
+🏛️ *പഞ്ചായത്ത്/മുനിസിപ്പാലിറ്റി:* ${d.panchayat}
+🗺️ *ജില്ല:* ${d.district}
 🎓 *യോഗ്യത:* ${d.qualification}
+💼 *മുൻപരിചയം:* ${d.experience}
+🛵 *ടു വീലർ:* ${d.twoWheeler}
 📱 *മൊബൈൽ:* ${d.mobile}
+🤝 *ഭവന സന്ദർശന സന്നദ്ധത:* ${d.willingness}
 
-വിവരങ്ങൾ പരിശോധിച്ച ശേഷം ഞങ്ങളുടെ ടീം നിങ്ങളെ ബന്ധപ്പെടുന്നതാണ്.
 ━━━━━━━━━━━━━━━━━━━━
 🏠 പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
 
