@@ -130,6 +130,21 @@ function stripInvisible(str) {
   return String(str || "").replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, "").trim();
 }
 
+function getField(obj, keys) {
+  if (!obj || typeof obj !== "object") return "";
+  const lowerMap = {};
+  for (const k of Object.keys(obj)) {
+    lowerMap[k.toLowerCase().trim()] = obj[k];
+  }
+  for (const key of keys) {
+    const val = lowerMap[key];
+    if (val !== undefined && val !== null && String(val).trim() !== "") {
+      return String(val);
+    }
+  }
+  return "";
+}
+
 function normalizeSender(raw) {
   return stripInvisible(raw)
     .replace(/\s*\(\d+\s*(new\s+)?messages?\)\s*$/i, "")
@@ -139,11 +154,10 @@ function normalizeSender(raw) {
 
 function parseInput(req) {
   const q = req.query || {};
-  if (q.sender || q.from || q.message || q.text) {
-    return {
-      sender: q.sender || q.from || q.phone || "",
-      message: q.message || q.text || q.msg || ""
-    };
+  const qSender = getField(q, ["sender", "from", "phone"]);
+  const qMsg = getField(q, ["message", "text", "msg"]);
+  if (qSender || qMsg) {
+    return { sender: qSender, message: qMsg };
   }
 
   let raw = "";
@@ -153,14 +167,27 @@ function parseInput(req) {
     return {};
   }
   if (!raw) return {};
-  if (typeof raw === "object" && !Buffer.isBuffer(raw)) return raw;
+  if (typeof raw === "object" && !Buffer.isBuffer(raw)) {
+    return {
+      sender: getField(raw, ["sender", "from", "phone"]),
+      message: getField(raw, ["message", "text", "msg"])
+    };
+  }
 
   const str = Buffer.isBuffer(raw) ? raw.toString("utf8").trim() : String(raw).trim();
   try {
-    return JSON.parse(str);
+    const parsed = JSON.parse(str);
+    return {
+      sender: getField(parsed, ["sender", "from", "phone"]),
+      message: getField(parsed, ["message", "text", "msg"])
+    };
   } catch (e) {
     try {
-      return JSON.parse(str.replace(/\r\n/g, "\\n").replace(/\n/g, "\\n").replace(/\r/g, "\\n"));
+      const parsed = JSON.parse(str.replace(/\r\n/g, "\\n").replace(/\n/g, "\\n").replace(/\r/g, "\\n"));
+      return {
+        sender: getField(parsed, ["sender", "from", "phone"]),
+        message: getField(parsed, ["message", "text", "msg"])
+      };
     } catch (e2) {
       return {};
     }
@@ -219,22 +246,29 @@ async function clearSession(sender) {
   }
 }
 
-// വാട്സ്ആപ്പിൽ പഴയ വായിക്കാത്ത മെസ്സേജുകൾ ചേർന്നു വന്നാലും ("hi\n2") ഏറ്റവും പുതിയ മറുപടി വേർതിരിച്ചെടുക്കുന്നു
-function extractLatestMessage(rawMsg, session) {
+function cleanMessageLine(line, sender) {
+  let text = stripInvisible(line);
+  if (sender && text.startsWith(sender + ":")) {
+    text = text.slice(sender.length + 1).trim();
+  }
+  return text;
+}
+
+function extractLatestMessage(rawMsg, sender, session) {
   const clean = stripInvisible(rawMsg);
   if (!clean) return "";
 
   if (session && session.lastRawMsg && clean.startsWith(session.lastRawMsg + "\n")) {
     const diff = clean.slice(session.lastRawMsg.length + 1).trim();
-    if (diff) return diff;
+    if (diff) return cleanMessageLine(diff, sender);
   }
 
-  const lines = clean.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  if (lines.length <= 1) return clean;
+  const lines = clean.split(/\r?\n/).map(l => cleanMessageLine(l, sender)).filter(Boolean);
+  if (lines.length === 0) return "";
+  if (lines.length === 1) return lines[0];
 
-  // 10-ാമത്തെ ചോദ്യത്തിൽ (ബയോഡാറ്റ) ഒന്നിലധികം വരികൾ അനുവദിക്കുന്നു
   if (session && session.stage === "applying" && session.step === 9) {
-    return clean;
+    return lines.join("\n");
   }
 
   return lines[lines.length - 1];
@@ -243,8 +277,8 @@ function extractLatestMessage(rawMsg, session) {
 module.exports = async function handler(req, res) {
   try {
     const input = parseInput(req);
-    const sender = normalizeSender(input.sender || input.from || input.phone || "");
-    const rawMessage = stripInvisible(input.message || input.text || input.msg || "");
+    const sender = normalizeSender(input.sender || "");
+    const rawMessage = stripInvisible(input.message || "");
 
     if (req.method === "GET" && !sender && !rawMessage) {
       const mode = getRedisConfig() ? "Redis Shared Memory" : "Fast Direct Mode";
@@ -263,13 +297,12 @@ module.exports = async function handler(req, res) {
     }
 
     const session = await getSession(sender);
-    const message = extractLatestMessage(rawMessage, session);
+    const message = extractLatestMessage(rawMessage, sender, session);
 
     if (!message) {
       return res.status(204).send("");
     }
 
-    // ഒരേ സെക്കൻഡിൽ നോട്ടിഫിക്കേഷൻ ഇരട്ടിക്കുന്നത് തടയുന്നു
     const now = Date.now();
     const sigKey = `${sender}::${rawMessage}`;
     if (recentSignatures[sigKey] && now - recentSignatures[sigKey] < 1500) {
