@@ -246,10 +246,17 @@ async function clearSession(sender) {
   }
 }
 
-function cleanMessageLine(line, sender) {
+// WhatsApp Business-ൽ പേര് ചേർന്നു വരുന്ന ("Ranjith: 2" അല്ലെങ്കിൽ "~ Ranjith: 2") ഭാഗം നീക്കം ചെയ്യുന്നു
+function cleanMessageLine(line, sender, isApplying) {
   let text = stripInvisible(line);
   if (sender && text.startsWith(sender + ":")) {
-    text = text.slice(sender.length + 1).trim();
+    return text.slice(sender.length + 1).trim();
+  }
+  if (!isApplying) {
+    const colonMatch = text.match(/^([^:\n]{1,40}):\s*(.+)$/);
+    if (colonMatch && !/^https?$/i.test(colonMatch[1].trim())) {
+      return colonMatch[2].trim();
+    }
   }
   return text;
 }
@@ -258,16 +265,22 @@ function extractLatestMessage(rawMsg, sender, session) {
   const clean = stripInvisible(rawMsg);
   if (!clean) return "";
 
+  const isApplying = Boolean(session && session.stage === "applying");
+
   if (session && session.lastRawMsg && clean.startsWith(session.lastRawMsg + "\n")) {
     const diff = clean.slice(session.lastRawMsg.length + 1).trim();
-    if (diff) return cleanMessageLine(diff, sender);
+    if (diff) return cleanMessageLine(diff, sender, isApplying);
   }
 
-  const lines = clean.split(/\r?\n/).map(l => cleanMessageLine(l, sender)).filter(Boolean);
+  const lines = clean
+    .split(/\r?\n/)
+    .map(l => cleanMessageLine(l, sender, isApplying))
+    .filter(Boolean);
+
   if (lines.length === 0) return "";
   if (lines.length === 1) return lines[0];
 
-  if (session && session.stage === "applying" && session.step === 9) {
+  if (isApplying && session.step === 9) {
     return lines.join("\n");
   }
 
