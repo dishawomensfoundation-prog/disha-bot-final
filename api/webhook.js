@@ -1,5 +1,5 @@
-const sessions = {};
-const replyHistory = {};
+const memorySessions = {};
+const recentSignatures = {};
 const SESSION_TTL_MS = 30 * 60 * 1000;
 
 const QUESTIONS = [
@@ -133,7 +133,15 @@ function normalizeSender(raw) {
     .trim();
 }
 
-function parseBody(req) {
+function parseInput(req) {
+  const q = req.query || {};
+  if (q.sender || q.from || q.message || q.text) {
+    return {
+      sender: q.sender || q.from || q.phone || "",
+      message: q.message || q.text || q.msg || ""
+    };
+  }
+
   let raw = "";
   try {
     raw = req.body;
@@ -148,62 +156,81 @@ function parseBody(req) {
     return JSON.parse(str);
   } catch (e) {
     try {
-      const sanitized = str
-        .replace(/\r\n/g, "\\n")
-        .replace(/\n/g, "\\n")
-        .replace(/\r/g, "\\n")
-        .replace(/\t/g, "\\t");
-      return JSON.parse(sanitized);
+      return JSON.parse(str.replace(/\r\n/g, "\\n").replace(/\n/g, "\\n").replace(/\r/g, "\\n"));
     } catch (e2) {
-      const senderKeyMatch = str.match(/"(?:sender|from|phone)"\s*:\s*"/);
-      const msgKeyMatch = str.match(/"(?:message|text|msg)"\s*:\s*"/);
-      if (senderKeyMatch && msgKeyMatch) {
-        const sStart = senderKeyMatch.index + senderKeyMatch[0].length;
-        const mStart = msgKeyMatch.index + msgKeyMatch[0].length;
-        if (sStart < mStart) {
-          const sPart = str.slice(sStart, msgKeyMatch.index);
-          const sEnd = sPart.lastIndexOf('"');
-          const senderVal = sEnd !== -1 ? sPart.slice(0, sEnd) : "";
-          const mPart = str.slice(mStart);
-          const mEnd = mPart.lastIndexOf('"');
-          const msgVal = mEnd !== -1 ? mPart.slice(0, mEnd) : mPart;
-          return { sender: senderVal, message: msgVal };
-        } else {
-          const mPart = str.slice(mStart, senderKeyMatch.index);
-          const mEnd = mPart.lastIndexOf('"');
-          const msgVal = mEnd !== -1 ? mPart.slice(0, mEnd) : "";
-          const sPart = str.slice(sStart);
-          const sEnd = sPart.lastIndexOf('"');
-          const senderVal = sEnd !== -1 ? sPart.slice(0, sEnd) : sPart;
-          return { sender: senderVal, message: msgVal };
-        }
-      }
       return {};
     }
   }
 }
 
-function sendReply(res, sender, message, replyText) {
-  replyHistory[sender] = {
-    lastMsg: message,
-    lastReplyAt: Date.now()
-  };
-  return res.status(200).send(replyText);
+function getRedisConfig() {
+  const url = (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || "").trim();
+  const token = (process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || "").trim();
+  return url && token ? { url, token } : null;
+}
+
+async function getSession(sender) {
+  const redis = getRedisConfig();
+  if (redis) {
+    try {
+      const resp = await fetch(`${redis.url}/get/${encodeURIComponent("disha:" + sender)}`, {
+        headers: { Authorization: `Bearer ${redis.token}` }
+      });
+      const data = await resp.json();
+      if (data && data.result) {
+        return JSON.parse(data.result);
+      }
+      return null;
+    } catch (e) {
+      console.error("Redis Get Error:", e.message);
+    }
+  }
+  const existing = memorySessions[sender];
+  return existing && Date.now() - existing.updatedAt < SESSION_TTL_MS ? existing : null;
+}
+
+async function saveSession(sender, obj) {
+  obj.updatedAt = Date.now();
+  memorySessions[sender] = obj;
+  const redis = getRedisConfig();
+  if (redis) {
+    try {
+      await fetch(`${redis.url}/set/${encodeURIComponent("disha:" + sender)}?EX=1800`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${redis.token}` },
+        body: JSON.stringify(obj)
+      });
+    } catch (e) {
+      console.error("Redis Set Error:", e.message);
+    }
+  }
+}
+
+async function clearSession(sender) {
+  delete memorySessions[sender];
+  const redis = getRedisConfig();
+  if (redis) {
+    try {
+      await fetch(`${redis.url}/del/${encodeURIComponent("disha:" + sender)}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${redis.token}` }
+      });
+    } catch (e) {
+      console.error("Redis Del Error:", e.message);
+    }
+  }
 }
 
 module.exports = async function handler(req, res) {
   try {
-    if (req.method === "GET") {
-      return res.status(200).send("Disha Women's Foundation Bot is Active (Direct Mode)");
-    }
+    const input = parseInput(req);
+    const sender = normalizeSender(input.sender || input.from || input.phone || "");
+    const message = String(input.message || input.text || input.msg || "").trim();
 
-    if (req.method !== "POST") {
-      return res.status(405).send("Method Not Allowed");
+    if (req.method === "GET" && !sender && !message) {
+      const mode = getRedisConfig() ? "Redis Shared Memory" : "Fast Direct Mode";
+      return res.status(200).send(`Disha Women's Foundation Bot is Active (${mode})`);
     }
-
-    const body = parseBody(req);
-    const sender = normalizeSender(body.sender || body.from || body.phone || "");
-    const message = String(body.message || body.text || body.msg || "").trim();
 
     if (!sender || ["whatsapp", "you", "നിങ്ങൾ"].includes(sender.toLowerCase())) {
       return res.status(204).send("");
@@ -216,40 +243,31 @@ module.exports = async function handler(req, res) {
       return res.status(204).send("");
     }
 
+    // ഒരേ സെക്കൻഡിൽ ആൻഡ്രോയിഡ് നോട്ടിഫിക്കേഷൻ ഇരട്ടിക്കുന്നത് മാത്രം തടയുന്നു (1.2 സെക്കൻഡ്)
     const now = Date.now();
-    const prev = replyHistory[sender];
-    if (prev) {
-      if (now - prev.lastReplyAt < 3000) {
-        return res.status(204).send("");
-      }
-      if (prev.lastMsg === message && now - prev.lastReplyAt < 12000) {
-        return res.status(204).send("");
-      }
+    const sigKey = `${sender}::${message}`;
+    if (recentSignatures[sigKey] && now - recentSignatures[sigKey] < 1200) {
+      return res.status(204).send("");
     }
+    recentSignatures[sigKey] = now;
 
     const lowerMsg = message.toLowerCase();
 
     if (["hi", "hello", "start", "menu", "0", "ഹായ്"].includes(lowerMsg)) {
-      delete sessions[sender];
-      return sendReply(res, sender, message, MAIN_MENU);
+      await clearSession(sender);
+      return res.status(200).send(MAIN_MENU);
     }
 
-    const existing = sessions[sender];
-    const session = existing && now - existing.updatedAt < SESSION_TTL_MS ? existing : null;
+    const session = await getSession(sender);
 
     if (session) {
       if (session.stage === "coord_menu") {
         if (message === "1") {
-          session.updatedAt = now;
-          return sendReply(res, sender, message, COORD_JOB_DETAILS);
+          await saveSession(sender, session);
+          return res.status(200).send(COORD_JOB_DETAILS);
         }
         if (message === "2") {
-          sessions[sender] = {
-            stage: "applying",
-            step: 0,
-            data: {},
-            updatedAt: now
-          };
+          await saveSession(sender, { stage: "applying", step: 0, data: {} });
           const introReg = `✍️ *പഞ്ചായത്ത് വനിതാ കോർഡിനേറ്റർ - അപേക്ഷാ ഫോം*
 ━━━━━━━━━━━━━━━━━━━━
 ഉത്തരവാദിത്വബോധത്തോടെ പ്രവർത്തിക്കാൻ താല്പര്യമുള്ള, കുറഞ്ഞത് *SSLC* എങ്കിലും വിദ്യാഭ്യാസ യോഗ്യതയുള്ള വനിതകൾക്ക് അപേക്ഷിക്കാം.
@@ -258,24 +276,24 @@ _(റദ്ദാക്കാൻ എപ്പോൾ വേണമെങ്കി�
 ━━━━━━━━━━━━━━━━━━━━
 
 ${QUESTIONS[0]}`;
-          return sendReply(res, sender, message, introReg);
+          return res.status(200).send(introReg);
         }
-        session.updatedAt = now;
-        return sendReply(res, sender, message, COORD_SUB_MENU);
+        await saveSession(sender, session);
+        return res.status(200).send(COORD_SUB_MENU);
       }
 
       if (session.stage === "applying") {
         const currentStep = session.step;
         session.data[FIELD_KEYS[currentStep]] = message;
         session.step += 1;
-        session.updatedAt = now;
 
         if (session.step < QUESTIONS.length) {
-          return sendReply(res, sender, message, QUESTIONS[session.step]);
+          await saveSession(sender, session);
+          return res.status(200).send(QUESTIONS[session.step]);
         }
 
         const d = session.data;
-        delete sessions[sender];
+        await clearSession(sender);
 
         const successMsg = `✅ *അപേക്ഷ വിജയകരമായി സമർപ്പിച്ചു കഴിഞ്ഞു!*
 ━━━━━━━━━━━━━━━━━━━━
@@ -292,31 +310,28 @@ ${QUESTIONS[0]}`;
 ━━━━━━━━━━━━━━━━━━━━
 🏠 പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
 
-        return sendReply(res, sender, message, successMsg);
+        return res.status(200).send(successMsg);
       }
     }
 
     if (message === "1") {
-      return sendReply(res, sender, message, ABOUT_US);
+      return res.status(200).send(ABOUT_US);
     }
 
     if (message === "2") {
-      sessions[sender] = {
-        stage: "coord_menu",
-        updatedAt: now
-      };
-      return sendReply(res, sender, message, COORD_SUB_MENU);
+      await saveSession(sender, { stage: "coord_menu" });
+      return res.status(200).send(COORD_SUB_MENU);
     }
 
     if (message === "3") {
-      return sendReply(res, sender, message, DONATION);
+      return res.status(200).send(DONATION);
     }
 
     if (message === "4") {
-      return sendReply(res, sender, message, CONTACT_US);
+      return res.status(200).send(CONTACT_US);
     }
 
-    return sendReply(res, sender, message, MAIN_MENU);
+    return res.status(200).send(MAIN_MENU);
   } catch (error) {
     console.error("Webhook Error:", error);
     return res.status(204).send("");
