@@ -27,22 +27,65 @@ const FIELD_KEYS = [
   "bio"
 ];
 
-const MAIN_MENU = `*നമസ്കാരം* 🙏
-*ദിശ വനിത ഫൗണ്ടേഷനിലേക്ക് (Disha Women's Foundation) സ്വാഗതം* 🌸
+const MAIN_MENU = `🙏 *നമസ്കാരം*
+🌸 *ദിശ വനിത ഫൗണ്ടേഷനിലേക്ക് (Disha Women's Foundation) സ്വാഗതം* 🌸
 ━━━━━━━━━━━━━━━━━━━━
 
 താഴെ പറയുന്ന സേവനങ്ങൾക്കായി *1 മുതൽ 4 വരെയുള്ള നമ്പറുകൾ* മറുപടിയായി അയക്കുക: 👇
 
-*1* - ട്രസ്റ്റിനെക്കുറിച്ച് അറിയാൻ (About Us)
-*2* - പഞ്ചായത്ത് കോർഡിനേറ്റർ തസ്തികക്ക് അപേക്ഷിക്കാൻ (Application)
-*3* - സംഭാവനകൾ നൽകാൻ (Donation)
-*4* - ട്രസ്റ്റുമായി ബന്ധപ്പെടാൻ (Contact Us)`;
+*1* - ട്രസ്റ്റിനെക്കുറിച്ച് അറിയാൻ (About Us) 🏛️
+*2* - പഞ്ചായത്ത് കോർഡിനേറ്റർ തസ്തികക്ക് അപേക്ഷിക്കാൻ (Application) 👩‍💼
+*3* - സംഭാവനകൾ നൽകാൻ (Donation) 🤝
+*4* - ട്രസ്റ്റുമായി ബന്ധപ്പെടാൻ (Contact Us) 📞`;
+
+const COORD_SUB_MENU = `👩‍💼 *പഞ്ചായത്ത് വനിതാ ഫീൽഡ് കോർഡിനേറ്റർ*
+━━━━━━━━━━━━━━━━━━━━
+
+താഴെ പറയുന്നവയിൽ അനുയോജ്യമായ നമ്പർ മറുപടിയായി അയക്കുക: 👇
+
+*1* - ഫീൽഡ് കോർഡിനേറ്റർ ജോലിയെക്കുറിച്ച് കൂടുതൽ അറിയാൻ 📋
+*2* - കോർഡിനേറ്റർ തസ്തികയിലേക്ക് അപേക്ഷിക്കാൻ ✍️
+
+━━━━━━━━━━━━━━━━━━━━
+🏠 പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
+
+const COORD_JOB_DETAILS = `📋 *ഫീൽഡ് കോർഡിനേറ്റർ - ഉത്തരവാദിത്വങ്ങളും വ്യവസ്ഥകളും*
+━━━━━━━━━━━━━━━━━━━━
+
+*ദിശ വനിത ഫൗണ്ടേഷന്റെ (Disha Women's Foundation) വനിതാ ഫീൽഡ് കോർഡിനേറ്റർമാർ ആയി നിയമിക്കപ്പെടുന്നവരുടെ പ്രധാന ഉത്തരവാദിത്വങ്ങളും, ഔദ്യോഗിക പദവിയും, സേവന-വേതന വ്യവസ്ഥകളും താഴെ പറയുന്നവയാണ്:*
+
+1️⃣ *അർഹരായ ഗുണഭോക്താക്കളെ കണ്ടെത്തൽ (Field Survey)*
+👉 നിയമിക്കപ്പെടുന്ന പഞ്ചായത്തുകൾ കേന്ദ്രീകരിച്ച് സാമ്പത്തികമായി പിന്നോക്കം നിൽക്കുന്ന കുടുംബങ്ങൾ, കിടപ്പാടമില്ലാത്ത നിർദ്ധനരായ സ്ത്രീകൾ, തുടർപഠനത്തിന് സാമ്പത്തിക സഹായം ആവശ്യമുള്ള വിദ്യാർത്ഥിനികൾ എന്നിവരെ നേരിട്ട് കണ്ട് സർവ്വേ നടത്തുകയും, കൃത്യമായ വിവരങ്ങൾ ശേഖരിക്കുകയും ചെയ്യുക.
+
+2️⃣ *ക്ഷേമ പദ്ധതികൾ അർഹരിലേക്ക് എത്തിക്കൽ (Welfare Distribution)*
+👉 ട്രസ്റ്റ് നൽകുന്ന സ്വയംതൊഴിൽ സംരംഭ സഹായങ്ങൾ, വിദ്യാഭ്യാസ സ്കോളർഷിപ്പുകൾ, പഠനോപകരണ വിതരണം, ചികിത്സാ-അടിയന്തര സഹായങ്ങൾ, കിടപ്പാട നിർമ്മാണ സഹായങ്ങൾ എന്നിവ ശരിയായ ഗുണഭോക്താക്കളിലേക്ക് തന്നെയാണ് എത്തുന്നതെന്ന് ഉറപ്പുവരുത്തുകയും, പ്രാദേശിക തലത്തിൽ വിതരണത്തിന് നേതൃത്വം നൽകുകയും ചെയ്യുക.
+
+3️⃣ *സ്വയംതൊഴിൽ പരിശീലന ഏകോപനം (Women Empowerment)*
+👉 വീട്ടമ്മമാർക്കും യുവതികൾക്കും സ്വന്തമായി വരുമാനം കണ്ടെത്തുന്നതിനായി ട്രസ്റ്റ് സംഘടിപ്പിക്കുന്ന തൊഴിൽ പരിശീലന ക്ലാസുകളിലേക്ക് താല്പര്യമുള്ളവരെ കണ്ടെത്തി ചേർക്കുക. കൂടാതെ ചെറുകിട സംരംഭങ്ങൾ ആരംഭിക്കാൻ ആഗ്രഹിക്കുന്ന സ്ത്രീകൾക്ക് ട്രസ്റ്റിന്റെ സാമ്പത്തിക-സാങ്കേതിക പിന്തുണ ലഭിക്കുന്നതിനുള്ള മാർഗ്ഗനിർദ്ദേശം നൽകുക.
+
+4️⃣ *പ്രാദേശിക ഫണ്ട് ശേഖരണം (Local Fundraising)*
+👉 ട്രസ്റ്റിന്റെ ജീവകാരുണ്യ-ക്ഷേമ പ്രവർത്തനങ്ങൾ സുഗമമായി മുന്നോട്ട് കൊണ്ടുപോകുന്നതിനായി സ്വന്തം പ്രദേശത്തെ വീടുകൾ, വ്യാപാര സ്ഥാപനങ്ങൾ, സുമനസ്സുകൾ എന്നിവരെ നേരിട്ട് കണ്ട് ട്രസ്റ്റിന്റെ ഔദ്യോഗിക രസീത് (Receipt) നൽകി സംഭാവനകൾ സമാഹരിക്കുക.
+
+5️⃣ *റിപ്പോർട്ടിംഗും ഓഫീസ് ഏകോപനവും (Reporting)*
+👉 ഓരോ ദിവസത്തെയും ഫീൽഡ് സന്ദർശനങ്ങളുടെ വിവരങ്ങൾ, ഗുണഭോക്താക്കളുടെ അപേക്ഷകൾ, ഫണ്ട് ശേഖരണ കണക്കുകൾ എന്നിവ കൃത്യമായി ട്രസ്റ്റിൽ റിപ്പോർട്ട് ചെയ്യുക.
+
+━━━━━━━━━━━━━━━━━━━━
+✨ *സേവന വ്യവസ്ഥകളും ആനുകൂല്യങ്ങളും* ✨
+
+💰 *മാന്യമായ പ്രതിമാസ വേതനം:* നിലവിലുള്ള നിയമങ്ങൾക്കും, ചട്ടങ്ങൾക്കും വിധേയമായി മാന്യമായ പ്രതിമാസ വേതനം (Monthly Salary) കൃത്യമായി നൽകുന്നതാണ്. ഇതിനുപുറമെ പ്രവർത്തന മികവിനനുസരിച്ച് ആകർഷകമായ ഇൻസെന്റീവുകളും ലഭിക്കും.
+
+🆔 *ഔദ്യോഗിക പദവിയും തിരിച്ചറിയൽ രേഖയും:* ട്രസ്റ്റിന്റെ കോർഡിനേറ്റർ ആയി പ്രവർത്തിക്കുന്നതിനാവശ്യമായ നിയമന ഉത്തരവും (Appointment Order), ഔദ്യോഗിക തിരിച്ചറിയൽ കാർഡും (ID Card) ട്രസ്റ്റ് നൽകുന്നതാണ്.
+
+🛵 _(കുറിപ്പ്: സ്വന്തമായി ടൂവീലർ ഉള്ളവർക്ക് ഫീൽഡ് വർക്ക്‌ കൂടുതൽ എളുപ്പമായിരിക്കും)_
+
+━━━━━━━━━━━━━━━━━━━━
+✍️ *അപേക്ഷിക്കാൻ താല്പര്യമുണ്ടെങ്കിൽ 2 എന്ന് മറുപടി അയക്കുക.*
+🏠 പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
 
 function getScriptUrl() {
   return (process.env.GOOGLE_SCRIPT_URL || "").trim();
 }
 
-// '(2 messages)' പോലുള്ള വാട്സ്ആപ്പ് നോട്ടിഫിക്കേഷൻ മാറ്റങ്ങൾ ഒഴിവാക്കി പേര് കൃത്യമാക്കുന്നു
 function normalizeSender(raw) {
   return String(raw || "")
     .replace(/\s*\(\d+\s*(new\s+)?messages?\)\s*$/i, "")
@@ -50,7 +93,6 @@ function normalizeSender(raw) {
     .trim();
 }
 
-// Enter അടിച്ച് പല വരികളായി അയക്കുന്ന ബയോഡാറ്റയും ചിഹ്നങ്ങളും എറർ ഇല്ലാതെ വായിക്കുന്നു
 function parseIncomingBody(rawBody) {
   if (!rawBody) return {};
   if (typeof rawBody === "object") return rawBody;
@@ -114,7 +156,7 @@ async function getSession(sender) {
       const text = await resp.text();
       if (text && text !== "null" && text.startsWith("{")) {
         const parsed = JSON.parse(text);
-        if (parsed && parsed.step !== undefined && (!parsed.updatedAt || now - parsed.updatedAt < SESSION_TTL_MS)) {
+        if (parsed && (parsed.stage || parsed.step !== undefined) && (!parsed.updatedAt || now - parsed.updatedAt < SESSION_TTL_MS)) {
           memorySessions[sender] = parsed;
           return parsed;
         }
@@ -167,7 +209,6 @@ async function clearSession(sender) {
 }
 
 export default async function handler(req, res) {
-  // ബ്രൗസറിൽ ഈ ലിങ്ക് തുറന്നാൽ Google Sheet കണക്ഷൻ ശരിയാണോ എന്ന് ഉടൻ കാണാം
   if (req.method === "GET") {
     const scriptUrl = getScriptUrl();
     if (!scriptUrl) {
@@ -194,7 +235,6 @@ export default async function handler(req, res) {
     const sender = normalizeSender(body.sender || body.from || body.phone || "");
     const message = (body.message || body.text || body.msg || "").toString().trim();
 
-    // സ്വന്തം നോട്ടിഫിക്കേഷനുകളോ '2 new messages' പോലുള്ള സമ്മറികളോ അവഗണിക്കുന്നു
     if (!sender || ["whatsapp", "you", "നിങ്ങൾ"].includes(sender.toLowerCase())) {
       return res.status(204).send("");
     }
@@ -210,64 +250,98 @@ export default async function handler(req, res) {
       return res.status(200).send(MAIN_MENU);
     }
 
-    // അപേക്ഷകൻ ചോദ്യങ്ങൾക്ക് ഉത്തരം നൽകിക്കൊണ്ടിരിക്കുകയാണോ എന്ന് പരിശോധിക്കുന്നു
     const session = await getSession(sender);
-    if (session && session.step !== undefined) {
+
+    if (session) {
       const now = Date.now();
 
-      // ചോദ്യം ചോദിച്ച് 2.5 സെക്കൻഡിനുള്ളിൽ വരുന്ന ഇരട്ട മെസ്സേജുകൾ അവഗണിക്കുന്നു
+      // ഇരട്ട മെസ്സേജുകൾ തടയുന്നു
       if (session.lastReplyAt && now - session.lastReplyAt < 2500) {
         return res.status(204).send("");
       }
-      // ഒരേ മെസ്സേജ് തന്നെ 10 സെക്കൻഡിനുള്ളിൽ ആവർത്തിച്ചു വന്നാൽ അവഗണിക്കുന്നു
       if (session.lastUserMsg === message && session.lastReplyAt && now - session.lastReplyAt < 10000) {
         return res.status(204).send("");
       }
 
-      const currentStep = session.step;
-      session.data[FIELD_KEYS[currentStep]] = message;
-      session.step += 1;
-      session.lastUserMsg = message;
-      session.lastReplyAt = Date.now();
-
-      if (session.step < QUESTIONS.length) {
-        await saveSession(sender, session);
-        return res.status(200).send(QUESTIONS[session.step]);
-      }
-
-      // 10 ചോദ്യങ്ങളും പൂർത്തിയായാൽ Google Sheet-ലേക്ക് സേവ് ചെയ്യുന്നു
-      const completedData = {
-        action: "submit",
-        timestamp: new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }),
-        whatsappSender: sender,
-        ...session.data
-      };
-
-      delete memorySessions[sender];
-
-      const scriptUrl = getScriptUrl();
-      if (scriptUrl) {
-        try {
-          await fetch(scriptUrl, {
-            method: "POST",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            redirect: "follow",
-            body: JSON.stringify(completedData)
-          });
-        } catch (err) {
-          console.error("Google Sheet Submit Error:", err);
+      // ഉപ-മെനു (ജോലിയെക്കുറിച്ച് അറിയാൻ / അപേക്ഷിക്കാൻ)
+      if (session.stage === "coord_menu") {
+        if (message === "1") {
+          session.lastUserMsg = message;
+          session.lastReplyAt = Date.now();
+          await saveSession(sender, session);
+          return res.status(200).send(COORD_JOB_DETAILS);
         }
+
+        if (message === "2") {
+          const appSession = {
+            stage: "applying",
+            step: 0,
+            data: {},
+            lastUserMsg: message,
+            lastReplyAt: Date.now()
+          };
+          await saveSession(sender, appSession);
+          const introReg = `✍️ *പഞ്ചായത്ത് വനിതാ കോർഡിനേറ്റർ - അപേക്ഷാ ഫോം*
+━━━━━━━━━━━━━━━━━━━━
+ഉത്തരവാദിത്വബോധത്തോടെ പ്രവർത്തിക്കാൻ താല്പര്യമുള്ള, കുറഞ്ഞത് *SSLC* എങ്കിലും വിദ്യാഭ്യാസ യോഗ്യതയുള്ള വനിതകൾക്ക് അപേക്ഷിക്കാം.
+
+_(റദ്ദാക്കാൻ എപ്പോൾ വേണമെങ്കിലും *0* അയക്കുക)_
+━━━━━━━━━━━━━━━━━━━━
+
+${QUESTIONS[0]}`;
+          return res.status(200).send(introReg);
+        }
+
+        return res.status(200).send(COORD_SUB_MENU);
       }
 
-      const successMsg = `✅ *അപേക്ഷ വിജയകരമായി സമർപ്പിച്ചു കഴിഞ്ഞു!*
+      // 10 ചോദ്യങ്ങളുള്ള അപേക്ഷാ ഫോം
+      if (session.stage === "applying" || session.step !== undefined) {
+        const currentStep = session.step;
+        session.data[FIELD_KEYS[currentStep]] = message;
+        session.step += 1;
+        session.lastUserMsg = message;
+        session.lastReplyAt = Date.now();
+
+        if (session.step < QUESTIONS.length) {
+          await saveSession(sender, session);
+          return res.status(200).send(QUESTIONS[session.step]);
+        }
+
+        // 10 ചോദ്യങ്ങളും പൂർത്തിയായാൽ Google Sheet-ലേക്ക് സേവ് ചെയ്യുന്നു
+        const completedData = {
+          action: "submit",
+          timestamp: new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }),
+          whatsappSender: sender,
+          ...session.data
+        };
+
+        delete memorySessions[sender];
+
+        const scriptUrl = getScriptUrl();
+        if (scriptUrl) {
+          try {
+            await fetch(scriptUrl, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              redirect: "follow",
+              body: JSON.stringify(completedData)
+            });
+          } catch (err) {
+            console.error("Google Sheet Submit Error:", err);
+          }
+        }
+
+        const successMsg = `✅ *അപേക്ഷ വിജയകരമായി സമർപ്പിച്ചു കഴിഞ്ഞു!*
 ━━━━━━━━━━━━━━━━━━━━
 
 നന്ദി *${completedData.name}*, നിങ്ങളുടെ കോർഡിനേറ്റർ അപേക്ഷ ദിശ വനിത ഫൗണ്ടേഷനിൽ ലഭിച്ചിട്ടുണ്ട്. വിവരങ്ങൾ പരിശോധിച്ച ശേഷം ഞങ്ങളുടെ ടീം നിങ്ങളെ ബന്ധപ്പെടുന്നതാണ്.
 
 ━━━━━━━━━━━━━━━━━━━━
-പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
+🏠 പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
 
-      return res.status(200).send(successMsg);
+        return res.status(200).send(successMsg);
+      }
     }
 
     // Option 1: About Us
@@ -280,7 +354,7 @@ export default async function handler(req, res) {
 
 📩 സ്ത്രീ ശാക്തീകരണം, സാമൂഹിക ക്ഷേമ പ്രവർത്തനങ്ങൾ, സ്വയംതൊഴിൽ പരിശീലനം എന്നിവ ലക്ഷ്യമാക്കി കുന്നംകുളം ആസ്ഥാനമായി പ്രവർത്തിക്കുന്ന, രജിസ്റ്റർ ചെയ്ത പബ്ലിക് ചാരിറ്റബിൾ ട്രസ്റ്റാണ് *ദിശ വനിത ഫൗണ്ടേഷൻ*.
 
-*ഞങ്ങളുടെ പ്രധാന ലക്ഷ്യങ്ങൾ:* ✨
+✨ *ഞങ്ങളുടെ പ്രധാന ലക്ഷ്യങ്ങൾ:*
 
 👉 വീട്ടമ്മമാർക്കും, യുവതികൾക്കും സ്വന്തമായി വരുമാനം കണ്ടെത്താനുള്ള തൊഴിൽ പരിശീലനങ്ങൾ സംഘടിപ്പിക്കുക.
 👉 സ്ത്രീകൾക്ക് ചെറുകിട സംരംഭങ്ങൾ ആരംഭിക്കുന്നതിനുള്ള സാമ്പത്തിക പിന്തുണ നൽകുക.
@@ -289,60 +363,50 @@ export default async function handler(req, res) {
 👉 *പ്രാദേശിക പ്രവർത്തന ശൃംഖല:* ഓരോ പഞ്ചായത്തിലും, മുനിസിപ്പാലിറ്റിയിലും വനിതാ കോർഡിനേറ്റർമാരുടെ നേതൃത്വത്തിൽ അർഹരായവരെ നേരിട്ട് കണ്ടെത്തി സഹായം എത്തിക്കുന്ന പ്രവർത്തന രീതി.
 
 ━━━━━━━━━━━━━━━━━━━━
-പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
+🏠 പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
       return res.status(200).send(aboutMsg);
     }
 
-    // Option 2: Coordinator Application
+    // Option 2: Coordinator Sub-Menu (ജോലിയെക്കുറിച്ച് അറിയാൻ / അപേക്ഷിക്കാൻ)
     if (message === "2") {
-      const newSession = {
-        step: 0,
-        data: {},
+      const subMenuSession = {
+        stage: "coord_menu",
         lastUserMsg: message,
         lastReplyAt: Date.now()
       };
-      await saveSession(sender, newSession);
-      const introReg = `📋 *പഞ്ചായത്ത് വനിതാ കോർഡിനേറ്റർ*
-━━━━━━━━━━━━━━━━━━━━
-ഉത്തരവാദിത്വബോധത്തോടെ പ്രവർത്തിക്കാൻ താല്പര്യമുള്ള, കുറഞ്ഞത് *SSLC* എങ്കിലും വിദ്യാഭ്യാസ യോഗ്യതയുള്ള വനിതകൾക്ക് അപേക്ഷിക്കാം.
-
-_(റദ്ദാക്കാൻ എപ്പോൾ വേണമെങ്കിലും *0* അയക്കുക)_
-━━━━━━━━━━━━━━━━━━━━
-
-${QUESTIONS[0]}`;
-      return res.status(200).send(introReg);
+      await saveSession(sender, subMenuSession);
+      return res.status(200).send(COORD_SUB_MENU);
     }
 
-    // Option 3: Donation
+    // Option 3: Donation (വെബ്സൈറ്റ് ലിങ്ക് നീക്കം ചെയ്തത്)
     if (message === "3") {
       const donateMsg = `🤝 *ദിശ വനിത ഫൗണ്ടേഷൻ - സംഭാവനകൾ (Donate)*
 ━━━━━━━━━━━━━━━━━━━━
 
-നിങ്ങളുടെ ചെറിയ സഹായങ്ങൾ പോലും അർഹരായ നിരവധി കുടുംബങ്ങൾക്ക് വലിയ കൈത്താങ്ങാകും. സംഭാവനകൾ നൽകുന്നതുമായി ബന്ധപ്പെട്ട കൂടുതൽ വിവരങ്ങൾക്ക് ഞങ്ങളുടെ ഓഫീസുമായി ബന്ധപ്പെടുകയോ, വെബ്സൈറ്റ് സന്ദർശിക്കുകയോ ചെയ്യുക:
+നിങ്ങളുടെ ചെറിയ സഹായങ്ങൾ പോലും അർഹരായ നിരവധി കുടുംബങ്ങൾക്ക് വലിയ കൈത്താങ്ങാകും. സംഭാവനകൾ നൽകുന്നതുമായി ബന്ധപ്പെട്ട കൂടുതൽ വിവരങ്ങൾക്ക് ഞങ്ങളുടെ ഓഫീസുമായി ബന്ധപ്പെടുക:
 
 📞 *ഫോൺ:* 6235609730
-🌐 *വെബ്സൈറ്റ്:* www.dishawomensfoundation.org
+💬 *വാട്സാപ്പ്:* 9495590407
 
 ━━━━━━━━━━━━━━━━━━━━
-പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
+🏠 പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
       return res.status(200).send(donateMsg);
     }
 
-    // Option 4: Contact Us
+    // Option 4: Contact Us (വെബ്സൈറ്റ് ലിങ്ക് നീക്കം ചെയ്തത്)
     if (message === "4") {
       const contactMsg = `📞 *ഞങ്ങളുമായി ബന്ധപ്പെടാൻ (Contact Us)*
 ━━━━━━━━━━━━━━━━━━━━
 
 🏛️ *ദിശ വനിത ഫൗണ്ടേഷൻ (Disha Women's Foundation)*
-*Reg. No:* 141/IV/26 (Kunnamkulam SRO)
+📋 *Reg. No:* 141/IV/26 (Kunnamkulam SRO)
 
 📍 *വിലാസം:* പട്ടാമ്പി റോഡ്, കുന്നംകുളം, തൃശ്ശൂർ ജില്ല
 📱 *മൊബൈൽ:* 6235609730
 💬 *വാട്സാപ്പ്:* 9495590407
-🌐 *Website:* www.dishawomensfoundation.org
 
 ━━━━━━━━━━━━━━━━━━━━
-പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
+🏠 പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
       return res.status(200).send(contactMsg);
     }
 
