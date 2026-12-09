@@ -34,10 +34,13 @@ const MAIN_MENU = `🙏 *നമസ്കാരം*
 
 താഴെ പറയുന്ന സേവനങ്ങൾക്കായി *1 മുതൽ 4 വരെയുള്ള നമ്പറുകൾ* മറുപടിയായി അയക്കുക: 👇
 
-*1* - ട്രസ്റ്റിനെക്കുറിച്ച് അറിയാൻ (About Us) 🏛️
-*2* - പഞ്ചായത്ത് കോർഡിനേറ്റർ തസ്തികക്ക് അപേക്ഷിക്കാൻ (Application) 👩‍💼
-*3* - സംഭാവനകൾ നൽകാൻ (Donation) 🤝
-*4* - ട്രസ്റ്റുമായി ബന്ധപ്പെടാൻ (Contact Us) 📞`;
+*1. ഫീൽഡ് കോർഡിനേറ്റർ തസ്തികയെ കുറിച്ച് അറിയാനും, അപേക്ഷ സമർപ്പിക്കുന്നതിനും 1️⃣ എന്ന് അയക്കുക (Application)* 👩‍💼
+
+*2. ട്രസ്റ്റിനെ കുറിച്ച് കൂടുതൽ അറിയാൻ 2️⃣ എന്ന് അയക്കുക (About Us)* 🏛️
+
+*3. സംഭാവനകൾ നൽകാൻ 3️⃣ എന്ന് അയക്കുക (Donation)* 🤝
+
+*4. ട്രസ്റ്റുമായി ബന്ധപ്പെടാൻ 4️⃣ എന്ന് അയക്കുക (Contact Us)* 📞`;
 
 const ABOUT_US = `🏛️ *ദിശ വനിത ഫൗണ്ടേഷൻ (Disha Women's Foundation)*
 തൃശ്ശൂർ ജില്ലയിലെ കുന്നംകുളം ആസ്ഥാനമായി പ്രവർത്തിക്കുന്ന പബ്ലിക് ചാരിറ്റബിൾ ട്രസ്റ്റ്.
@@ -128,6 +131,10 @@ const CONTACT_US = `📞 *ഞങ്ങളുമായി ബന്ധപ്പ�
 
 function stripInvisible(str) {
   return String(str || "").replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, "").trim();
+}
+
+function normalizeNumberEmojis(str) {
+  return String(str || "").replace(/([0-9])\uFE0F?\u20E3/g, "$1").trim();
 }
 
 function getField(obj, keys) {
@@ -312,7 +319,8 @@ module.exports = async function handler(req, res) {
     }
 
     const session = await getSession(sender);
-    const message = extractLatestMessage(rawMessage, sender, session);
+    const extracted = extractLatestMessage(rawMessage, sender, session);
+    const message = normalizeNumberEmojis(extracted);
 
     if (!message) {
       return res.status(204).send("");
@@ -382,7 +390,7 @@ ${QUESTIONS[0]}`;
 💼 *മുൻപരിചയം:* ${d.experience}
 🛵 *ടു വീലർ:* ${d.twoWheeler}
 📱 *മൊബൈൽ:* ${d.mobile}
-🤝 *ഭവന സന്ദർശന സന്നദ്ധത:* ${d.willingness}
+🤝 *ഫീൽഡ് സന്ദർശന സന്നദ്ധത:* ${d.willingness}
 
 ━━━━━━━━━━━━━━━━━━━━
 🏠 പ്രധാന മെനുവിലേക്ക് മടങ്ങാൻ *0* അയക്കുക.`;
@@ -392,13 +400,13 @@ ${QUESTIONS[0]}`;
     }
 
     if (message === "1") {
-      await saveSession(sender, { stage: "main", lastRawMsg: rawMessage });
-      return res.status(200).send(ABOUT_US);
+      await saveSession(sender, { stage: "coord_menu", lastRawMsg: rawMessage });
+      return res.status(200).send(COORD_SUB_MENU);
     }
 
     if (message === "2") {
-      await saveSession(sender, { stage: "coord_menu", lastRawMsg: rawMessage });
-      return res.status(200).send(COORD_SUB_MENU);
+      await saveSession(sender, { stage: "main", lastRawMsg: rawMessage });
+      return res.status(200).send(ABOUT_US);
     }
 
     if (message === "3") {
